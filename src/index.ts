@@ -1,0 +1,287 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+
+const TOKOPEDIA_API_BASE = 'https://gql.tokopedia.com/graphql';
+const USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:142.0) Gecko/20100101 Firefox/142.0';
+
+// Create server instance
+const server = new McpServer({
+  name: 'tokopedia',
+  version: '1.0.0',
+  capabilities: {
+    resources: {},
+    tools: {},
+  },
+});
+
+// Helper function for making Tokopedia API requests
+async function makeTokopediaRequest<T>(
+  url: string,
+  query: string
+): Promise<T | null> {
+  const headers = {
+    'User-Agent': USER_AGENT,
+    Accept: '*/*',
+    'Content-Type': 'application/json',
+    Origin: 'https://www.tokopedia.com',
+  };
+
+  const body = {
+    operationName: 'SearchProductV5Query',
+    query:
+      'query SearchProductV5Query($params: String!) {\n  searchProductV5(params: $params) {\n    header {\n      totalData\n      responseCode\n      keywordProcess\n      keywordIntention\n      componentID\n      isQuerySafe\n      additionalParams\n      backendFilters\n      meta {\n        dynamicFields\n        __typename\n      }\n      __typename\n    }\n    data {\n      totalDataText\n      banner {\n        position\n        text\n        applink\n        url\n        imageURL\n        componentID\n        trackingOption\n        __typename\n      }\n      redirection {\n        url\n        __typename\n      }\n      related {\n        relatedKeyword\n        position\n        trackingOption\n        otherRelated {\n          keyword\n          url\n          applink\n          componentID\n          products {\n            oldID: id\n            id: id_str_auto_\n            name\n            url\n            applink\n            mediaURL {\n              image\n              __typename\n            }\n            shop {\n              oldID: id\n              id: id_str_auto_\n              name\n              city\n              tier\n              __typename\n            }\n            badge {\n              oldID: id\n              id: id_str_auto_\n              title\n              url\n              __typename\n            }\n            price {\n              text\n              number\n              __typename\n            }\n            freeShipping {\n              url\n              __typename\n            }\n            labelGroups {\n              position\n              title\n              type\n              url\n              styles {\n                key\n                value\n                __typename\n              }\n              __typename\n            }\n            rating\n            wishlist\n            ads {\n              id\n              productClickURL\n              productViewURL\n              productWishlistURL\n              tag\n              __typename\n            }\n            meta {\n              oldWarehouseID: warehouseID\n              warehouseID: warehouseID_str_auto_\n              componentID\n              __typename\n            }\n            __typename\n          }\n          __typename\n        }\n        __typename\n      }\n      suggestion {\n        currentKeyword\n        suggestion\n        query\n        text\n        componentID\n        trackingOption\n        __typename\n      }\n      ticker {\n        oldID: id\n        id: id_str_auto_\n        text\n        query\n        applink\n        componentID\n        trackingOption\n        __typename\n      }\n      violation {\n        headerText\n        descriptionText\n        imageURL\n        ctaURL\n        ctaApplink\n        buttonText\n        buttonType\n        __typename\n      }\n      products {\n        oldID: id\n        id: id_str_auto_\n        ttsProductID\n        name\n        url\n        applink\n        mediaURL {\n          image\n          image300\n          videoCustom\n          __typename\n        }\n        shop {\n          oldID: id\n          id: id_str_auto_\n          ttsSellerID\n          name\n          url\n          city\n          tier\n          __typename\n        }\n        stock {\n          ttsSKUID\n          __typename\n        }\n        badge {\n          oldID: id\n          id: id_str_auto_\n          title\n          url\n          __typename\n        }\n        price {\n          text\n          number\n          range\n          original\n          discountPercentage\n          __typename\n        }\n        freeShipping {\n          url\n          __typename\n        }\n        labelGroups {\n          position\n          title\n          type\n          url\n          styles {\n            key\n            value\n            __typename\n          }\n          __typename\n        }\n        labelGroupsVariant {\n          title\n          type\n          typeVariant\n          hexColor\n          __typename\n        }\n        category {\n          oldID: id\n          id: id_str_auto_\n          name\n          breadcrumb\n          gaKey\n          __typename\n        }\n        rating\n        wishlist\n        ads {\n          id\n          productClickURL\n          productViewURL\n          productWishlistURL\n          tag\n          __typename\n        }\n        meta {\n          oldParentID: parentID\n          parentID: parentID_str_auto_\n          oldWarehouseID: warehouseID\n          warehouseID: warehouseID_str_auto_\n          isImageBlurred\n          isPortrait\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}\n',
+    variables: {
+      params: `device=desktop&enter_method=normal_search&l_name=sre&navsource=&ob=23&page=1&q=${query}&related=true&rows=60&safe_search=false&sc=&scheme=https&shipping=&show_adult=false&source=search&srp_component_id=02.01.00.00&srp_page_id=&srp_page_title=&st=product&start=0&topads_bucket=true&unique_id=3700f13fd81f0ad3c56a611cdcc51711&user_addressId=&user_cityId=176&user_districtId=2274&user_id=&user_lat=&user_long=&user_postCode=&user_warehouseId=&variants=&warehouses=`,
+    },
+  };
+
+  try {
+    const response = await fetch(url, {
+      headers,
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    return (await response.json()) as T;
+  } catch (error) {
+    console.error('Error making Tokopedia request:', error);
+    return null;
+  }
+}
+
+type SearchResponse = {
+  data: {
+    searchProductV5: {
+      __typename: 'SearchProductV5Response';
+      header: {
+        __typename: 'SearchProductV5Header';
+        totalData: number;
+        responseCode: number;
+        keywordProcess: string;
+        keywordIntention: number;
+        componentID: string;
+        isQuerySafe: boolean;
+        additionalParams: string;
+        backendFilters: string;
+        meta: {
+          __typename: 'SearchProductV5Meta';
+          dynamicFields: string;
+        };
+      };
+      data: {
+        __typename: 'SearchProductV5Data';
+        totalDataText: string;
+        banner: {
+          __typename: 'SearchProductV5Banner';
+          position: number;
+          text: string;
+          applink: string;
+          url: string;
+          imageURL: string;
+          componentID: string;
+          trackingOption: number;
+        };
+        redirection: {
+          __typename: 'SearchProductV5Redirection';
+          url: string;
+        };
+        related: {
+          __typename: 'SearchProductV5Related';
+          relatedKeyword: string;
+          position: number;
+          trackingOption: number;
+          otherRelated: [];
+        };
+        suggestion: {
+          __typename: 'SearchProductV5Suggestion';
+          currentKeyword: string;
+          suggestion: string;
+          query: string;
+          text: string;
+          componentID: string;
+          trackingOption: number;
+        };
+        ticker: {
+          __typename: 'SearchProductV5Ticker';
+          oldID: number;
+          id: string;
+          text: string;
+          query: string;
+          applink: string;
+          componentID: string;
+          trackingOption: number;
+        };
+        violation: {
+          __typename: 'SearchProductV5Violation';
+          headerText: string;
+          descriptionText: string;
+          imageURL: string;
+          ctaURL: string;
+          ctaApplink: string;
+          buttonText: string;
+          buttonType: string;
+        };
+        products: {
+          __typename: 'searchProductV5Product';
+          oldID: number;
+          id: string;
+          ttsProductID: string;
+          name: string;
+          url: string;
+          applink: string;
+          mediaURL: {
+            __typename: 'SearchProductV5MediaURL';
+            image: string;
+            image300: string;
+            videoCustom: string;
+          };
+          shop: {
+            __typename: 'SearchProductV5Shop';
+            oldID: number;
+            id: string;
+            ttsSellerID: string;
+            name: string;
+            url: string;
+            city: string;
+            tier: number;
+          };
+          stock: {
+            __typename: 'SearchProductV5Stock';
+            ttsSKUID: string;
+          };
+          badge: {
+            __typename: 'SearchProductV5Badge';
+            oldID: number;
+            id: string;
+            title: string;
+            url: string;
+          };
+          price: {
+            __typename: 'SearchProductV5Price';
+            text: string;
+            number: number;
+            range: string;
+            original: string;
+            discountPercentage: number;
+          };
+          freeShipping: {
+            __typename: 'SearchProductV5FreeShipping';
+            url: string;
+          };
+          labelGroups: {
+            __typename: 'SearchProductV5LabelGroups';
+            position: string;
+            title: string;
+            type: string;
+            url: string;
+            styles: [];
+          }[];
+          labelGroupsVariant: [];
+          category: {
+            __typename: 'SearchProductV5Category';
+            oldID: number;
+            id: string;
+            name: string;
+            breadcrumb: string;
+            gaKey: string;
+          };
+          rating: string;
+          wishlist: boolean;
+          ads: {
+            __typename: 'SearchProductV5Ads';
+            id: string;
+            productClickURL: string;
+            productViewURL: string;
+            productWishlistURL: string;
+            tag: number;
+          };
+          meta: {
+            __typename: 'SearchProductV5ProductMeta';
+            oldParentID: number;
+            parentID: string;
+            oldWarehouseID: number;
+            warehouseID: string;
+            isImageBlurred: boolean;
+            isPortrait: boolean;
+          };
+        }[];
+      };
+    };
+  };
+};
+
+// Register tokopedia tools
+server.tool(
+  'search_product',
+  'Search for a product on Tokopedia',
+  {
+    query: z.string().describe('The search query'),
+  },
+  async ({ query }) => {
+    const searchUrl = `${TOKOPEDIA_API_BASE}/SearchProductV5Query`;
+    const searchData = await makeTokopediaRequest<SearchResponse>(
+      searchUrl,
+      query
+    );
+
+    if (!searchData) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: 'Failed to retrieve alerts data',
+          },
+        ],
+      };
+    }
+
+    const products = searchData.data.searchProductV5.data.products || [];
+    if (products.length === 0) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `No products found for ${query}`,
+          },
+        ],
+      };
+    }
+
+    const formattedProducts = products.slice(0, 10).map((product) => {
+      return `
+        Name: ${product.name}
+        Price: ${product.price.text}
+        Rating: ${product.rating}
+        URL: ${product.url}
+        ---
+      `;
+    });
+    const productsText = `Products for ${query}:\n\n${formattedProducts.join(
+      '\n'
+    )}`;
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: productsText,
+        },
+      ],
+    };
+  }
+);
+
+async function main() {
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+  console.error('Tokopedia MCP Server running on stdio');
+}
+
+main().catch((error) => {
+  console.error('Fatal error in main():', error);
+  process.exit(1);
+});
