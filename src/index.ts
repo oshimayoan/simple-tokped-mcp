@@ -19,7 +19,7 @@ const server = new McpServer({
 // Helper function for making Tokopedia API requests
 async function makeTokopediaRequest<T>(
   url: string,
-  operationName: 'SearchProductV5Query',
+  operationName: 'SearchProductV5Query' | 'FilterSortProductQuery',
   query: string,
   params: string
 ): Promise<T | null> {
@@ -218,31 +218,37 @@ type SearchResponse = {
 // Register tokopedia tools
 server.tool(
   'search_product',
-  `Search for a product on Tokopedia
-  Order by:
-  - 23: Relevancy
-  - 3: Lowest Price
-  - 4: Highest Price
-  Condition:
-  - 1: New
-  - 2: Second
-  Rating: 1-5, can be comma separated
-  `,
+  `Search for a product on Tokopedia, get the available filters and sort from get_available_product_filters_and_sorts`,
   {
     query: z.string().describe('The search query'),
     orderBy: z
-      .union([z.literal('23'), z.literal('3'), z.literal('4')])
+      .union([z.literal(23), z.literal(3), z.literal(4)])
       .optional()
       .describe('The order by'),
     condition: z
-      .union([z.literal('1'), z.literal('2')])
+      .union([z.literal(1), z.literal(2)])
       .optional()
       .describe('The condition'),
-    rating: z.string().optional().describe('The rating'),
+    rating: z
+      .string()
+      .optional()
+      .describe('The rating 1-5, can be comma separated'),
     priceMin: z.number().optional().describe('The price min'),
     priceMax: z.number().optional().describe('The price max'),
+    location: z
+      .string()
+      .optional()
+      .describe('The city or location id, can be comma separated'),
   },
-  async ({ query, orderBy, condition, rating, priceMin, priceMax }) => {
+  async ({
+    query,
+    orderBy,
+    condition,
+    rating,
+    priceMin,
+    priceMax,
+    location,
+  }) => {
     const searchUrl = `${TOKOPEDIA_API_BASE}/SearchProductV5Query`;
 
     const searchQuery =
@@ -250,7 +256,7 @@ server.tool(
 
     const searchParams = `condition=${
       condition ?? ''
-    }&device=desktop&enter_method=normal_search&l_name=sre&navsource=&ob=${
+    }&device=desktop&enter_method=normal_search&l_name=sre&navsource=&fcity=${location}&ob=${
       orderBy ?? ''
     }&page=1&q=${query ?? ''}&rt=${rating ?? ''}&pmin=${priceMin ?? ''}&pmax=${
       priceMax ?? ''
@@ -268,7 +274,7 @@ server.tool(
         content: [
           {
             type: 'text',
-            text: 'Failed to retrieve alerts data',
+            text: 'Failed to retrieve search data',
           },
         ],
       };
@@ -304,6 +310,130 @@ server.tool(
         {
           type: 'text',
           text: productsText,
+        },
+      ],
+    };
+  }
+);
+
+type DAChildCategory = {
+  key: string;
+  value: string;
+  name: string;
+  icon: string;
+  inputType: string;
+  totalData: string;
+  child: DAChildCategory[];
+  isPopular?: boolean;
+  __typename: 'DAChildCategory';
+};
+
+type DAFilterOptions = {
+  name: string;
+  Description: string;
+  key: string;
+  icon: string;
+  value: string;
+  inputType: string;
+  totalData: string;
+  valMax: string;
+  valMin: string;
+  hexColor: string;
+  child: DAChildCategory[];
+  isPopular: boolean;
+  isNew: boolean;
+  __typename: 'DAFilterOptions';
+};
+
+type DAFilterType = {
+  title: string;
+  template_name: string;
+  search: {
+    searchable: number;
+    placeholder: string;
+    __typename: 'DAFilterSearch';
+  };
+  options: DAFilterOptions[];
+  __typename: 'DAFilterType';
+};
+
+type DASortType = {
+  name: string;
+  key: string;
+  value: string;
+  inputType: string;
+  applyFilter: string;
+  __typename: 'DASortType';
+};
+
+type GetFilterSortQueryResponse = {
+  data: {
+    filter_sort_product: {
+      data: {
+        filter: DAFilterType[];
+        sort: DASortType[];
+        __typename: 'DynamicAttributeDataType';
+      };
+      __typename: 'DynamicAttributeType';
+    };
+  };
+};
+
+server.tool(
+  'get_available_product_filters_and_sorts',
+  'Get the available filters and sorts queries for product search',
+  {
+    query: z.string().describe('The search query'),
+  },
+  async ({ query }) => {
+    const reqUrl = `${TOKOPEDIA_API_BASE}/FilterSortProductQuery`;
+
+    const reqQuery =
+      'query FilterSortProductQuery($params: String!) {  filter_sort_product(params: $params) {    data {      filter {        title        template_name        search {          searchable          placeholder          __typename        }        options {          name          Description          key          icon          value          inputType          totalData          valMax          valMin          hexColor          child {            key            value            name            icon            inputType            totalData            child {              key              value              name              icon              inputType              totalData              child {                key                value                name                icon                inputType                totalData                __typename              }              __typename            }            isPopular            __typename          }          isPopular          isNew          __typename        }        __typename      }      sort {        name        key        value        inputType        applyFilter        __typename      }      __typename    }    __typename  }}';
+
+    const reqParams = `navsource=&q=${query}&source=search_product&st=product&user_addressId=&user_cityId=&user_districtId=&user_lat=&user_long=&user_postCode=&user_warehouseId=&warehouses=`;
+
+    const resp = await makeTokopediaRequest<GetFilterSortQueryResponse>(
+      reqUrl,
+      'FilterSortProductQuery',
+      reqQuery,
+      reqParams
+    );
+
+    if (!resp) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: 'Failed to retrieve available filters and sorts query data',
+          },
+        ],
+      };
+    }
+
+    const data = resp.data.filter_sort_product.data;
+    const filters = data.filter || [];
+    const sorts = data.sort || [];
+    if (filters.length === 0 && sorts.length === 0) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `No filters or sorts found for ${query}`,
+          },
+        ],
+      };
+    }
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: `Filters and sorts for ${query}:\n\n${JSON.stringify(
+            data,
+            null,
+            2
+          )}`,
         },
       ],
     };
