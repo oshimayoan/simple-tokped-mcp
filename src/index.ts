@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import express, { Request, Response } from 'express';
 
 const TOKOPEDIA_API_BASE = 'https://gql.tokopedia.com/graphql';
 const USER_AGENT =
@@ -441,9 +442,37 @@ server.tool(
 );
 
 async function main() {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-  console.error('Tokopedia MCP Server running on stdio');
+  const app = express();
+  app.use(express.json());
+
+  const port = process.env.PORT || 3000;
+
+  app.get('/mcp', async (_req: Request, res: Response) => {
+    res.status(200).json({ status: 'success' });
+  });
+
+  app.post('/mcp', async (req: Request, res: Response) => {
+    try {
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+      });
+
+      res.on('close', () => {
+        transport.close();
+        server.close();
+      });
+
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    } catch (error) {
+      console.error('Error handling request:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  app.listen(port, () => {
+    console.log(`Tokopedia MCP Server running on HTTP port ${port}`);
+  });
 }
 
 main().catch((error) => {
