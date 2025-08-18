@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
@@ -6,6 +7,8 @@ import express, { Request, Response } from 'express';
 const TOKOPEDIA_API_BASE = 'https://gql.tokopedia.com/graphql';
 const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:142.0) Gecko/20100101 Firefox/142.0';
+
+const TOKO_SESSION = process.env.TOKO_SESSION || '';
 
 // Create server instance
 const server = new McpServer({
@@ -20,23 +23,29 @@ const server = new McpServer({
 // Helper function for making Tokopedia API requests
 async function makeTokopediaRequest<T>(
   url: string,
-  operationName: 'SearchProductV5Query' | 'FilterSortProductQuery',
+  operationName:
+    | 'SearchProductV5Query'
+    | 'FilterSortProductQuery'
+    | 'GetOrderHistory',
   query: string,
-  params: string
+  variables?: Record<string, any>
 ): Promise<T | null> {
-  const headers = {
+  const headers: Record<string, string> = {
     'User-Agent': USER_AGENT,
     Accept: '*/*',
     'Content-Type': 'application/json',
     Origin: 'https://www.tokopedia.com',
   };
 
+  // Add session cookie if available from environment
+  if (TOKO_SESSION) {
+    headers['Cookie'] = TOKO_SESSION;
+  }
+
   const body = {
     operationName,
     query,
-    variables: {
-      params,
-    },
+    variables,
   };
 
   try {
@@ -267,7 +276,9 @@ server.tool(
       searchUrl,
       'SearchProductV5Query',
       searchQuery,
-      searchParams
+      {
+        params: searchParams,
+      }
     );
 
     if (!searchData) {
@@ -398,7 +409,9 @@ server.tool(
       reqUrl,
       'FilterSortProductQuery',
       reqQuery,
-      reqParams
+      {
+        params: reqParams,
+      }
     );
 
     if (!resp) {
@@ -441,11 +454,205 @@ server.tool(
   }
 );
 
+server.tool(
+  'get_order_history',
+  'Get the order history from Tokopedia',
+  {
+    page: z.number().describe('The page number'),
+    limit: z.number().describe('The limit of orders per page'),
+  },
+  async ({ page, limit }) => {
+    const reqUrl = `${TOKOPEDIA_API_BASE}/OrderHistoryQuery`;
+
+    const reqQuery =
+      'query GetOrderHistory($VerticalCategory: String!, $Status: String!, $SearchableText: String!, $CreateTimeStart: String!, $CreateTimeEnd: String!, $Page: Int!, $Limit: Int!) {\n  uohOrders(input: {UUID: "", VerticalID: "", VerticalCategory: $VerticalCategory, Status: $Status, SearchableText: $SearchableText, CreateTime: "", CreateTimeStart: $CreateTimeStart, CreateTimeEnd: $CreateTimeEnd, Page: $Page, Limit: $Limit, SortBy: "", IsSortAsc: false}) {\n    orders {\n      orderUUID\n      verticalID\n      verticalCategory\n      userID\n      status\n      verticalStatus\n      searchableText\n      metadata {\n        upstream\n        verticalLogo\n        verticalLabel\n        paymentDate\n        paymentDateStr\n        queryParams\n        listProducts\n        detailURL {\n          webURL\n          webTypeLink\n          __typename\n        }\n        status {\n          label\n          textColor\n          bgColor\n          __typename\n        }\n        products {\n          title\n          imageURL\n          inline1 {\n            label\n            textColor\n            bgColor\n            __typename\n          }\n          inline2 {\n            label\n            textColor\n            bgColor\n            __typename\n          }\n          __typename\n        }\n        otherInfo {\n          actionType\n          appURL\n          webURL\n          label\n          textColor\n          bgColor\n          __typename\n        }\n        totalPrice {\n          value\n          label\n          textColor\n          bgColor\n          __typename\n        }\n        tickers {\n          action {\n            actionType\n            appURL\n            webURL\n            label\n            textColor\n            bgColor\n            __typename\n          }\n          title\n          text\n          type\n          isFull\n          __typename\n        }\n        buttons {\n          Label\n          variantColor\n          type\n          actionType\n          appURL\n          webURL\n          __typename\n        }\n        dotMenus {\n          actionType\n          appURL\n          webURL\n          label\n          textColor\n          bgColor\n          __typename\n        }\n        __typename\n      }\n      createTime\n      createBy\n      updateTime\n      updateBy\n      __typename\n    }\n    totalOrders\n    filtersV2 {\n      label\n      value\n      isPrimary\n      __typename\n    }\n    categories {\n      value\n      label\n      description\n      category_group\n      __typename\n    }\n    dateLimit\n    tickers {\n      action {\n        actionType\n        appURL\n        webURL\n        label\n        textColor\n        bgColor\n        __typename\n      }\n      title\n      text\n      type\n      isFull\n      __typename\n    }\n    __typename\n  }\n}\n';
+
+    const reqVariables = {
+      CreateTimeEnd: '',
+      CreateTimeStart: '',
+      Limit: limit,
+      Page: page,
+      SearchableText: '',
+      Status: '',
+      VerticalCategory: '',
+    };
+
+    const resp = await makeTokopediaRequest<any>(
+      reqUrl,
+      'GetOrderHistory',
+      reqQuery,
+      reqVariables
+    );
+
+    if (!resp) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: 'Failed to retrieve order history',
+          },
+        ],
+      };
+    }
+
+    if (resp?.errors?.length > 0) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `Error: ${resp.errors[0].message}`,
+          },
+        ],
+      };
+    }
+
+    const orders = resp.data.uohOrders.orders || [];
+    if (orders.length === 0) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: 'No orders found',
+          },
+        ],
+      };
+    }
+
+    const formattedOrders = orders.map((order: any) => {
+      return `
+        Order ID: ${order.orderUUID}
+        Name: ${order.metadata.products[0].title}
+        Price: ${order.metadata.totalPrice.value}
+        Status: ${order.status}
+        URL: ${order.metadata.detailURL.webURL}
+        Purchased At: ${order.createTime}
+        ---
+      `;
+    });
+
+    const ordersText = `Order history for page ${page}:\n\n${formattedOrders.join(
+      '\n'
+    )}`;
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: ordersText,
+        },
+      ],
+    };
+  }
+);
+
 async function main() {
   const app = express();
   app.use(express.json());
 
   const port = process.env.PORT || 3000;
+
+  console.log('Tokopedia MCP Server Configuration:');
+  console.log(`- TOKO_SESSION: ${TOKO_SESSION ? 'Set' : 'Not set'}`);
+  console.log(`- Port: ${port}`);
+
+  app.get('/', async (_req: Request, res: Response) => {
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tokopedia MCP Server</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 min-h-screen transition-colors">
+    <div class="container mx-auto px-4 py-8 max-w-4xl">
+        <div class="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-8">
+            <div class="text-center mb-8">
+                <h1 class="text-4xl font-bold text-gray-800 dark:text-gray-100 mb-2">Tokopedia MCP Server</h1>
+                <p class="text-xl text-gray-600 dark:text-gray-300">Model Context Protocol server for Tokopedia product search</p>
+            </div>
+            
+            <div class="grid md:grid-cols-2 gap-8">
+                <div class="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-6">
+                    <h2 class="text-2xl font-semibold text-blue-800 dark:text-blue-300 mb-4">Server Information</h2>
+                    <ul class="space-y-2 text-gray-700 dark:text-gray-300">
+                        <li><strong>Name:</strong> tokopedia</li>
+                        <li><strong>Version:</strong> 1.0.0</li>
+                        <li><strong>Port:</strong> ${port}</li>
+                        <li><strong>MCP Endpoint:</strong> <code class="bg-gray-200 dark:bg-gray-700 px-2 py-1 rounded">/mcp</code></li>
+                    </ul>
+                </div>
+                
+                <div class="bg-green-50 dark:bg-green-900/20 rounded-lg p-6">
+                    <h2 class="text-2xl font-semibold text-green-800 dark:text-green-300 mb-4">Available Tools</h2>
+                    <div class="space-y-3">
+                        <div>
+                            <h3 class="font-medium text-green-700 dark:text-green-400">search_product</h3>
+                            <p class="text-sm text-gray-600 dark:text-gray-400">Search for products on Tokopedia with filters</p>
+                        </div>
+                        <div>
+                            <h3 class="font-medium text-green-700 dark:text-green-400">get_available_product_filters_and_sorts</h3>
+                            <p class="text-sm text-gray-600 dark:text-gray-400">Get available filters and sort options</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-8 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-6">
+                <h2 class="text-2xl font-semibold text-yellow-800 dark:text-yellow-300 mb-4">Setup Instructions</h2>
+                <div class="space-y-4 text-gray-700 dark:text-gray-300">
+                    <div>
+                        <h3 class="font-medium text-yellow-700 dark:text-yellow-400 mb-2">1. Configure MCP Client</h3>
+                        <p class="text-sm">Add this server to your MCP client configuration:</p>
+                        <pre class="bg-gray-100 dark:bg-gray-800 p-3 rounded mt-2 text-sm overflow-x-auto"><code>{
+  "mcpServers": {
+    "tokopedia": {
+      "command": "node",
+      "args": ["path/to/build/index.js"],
+      "env": {
+        "PORT": "${port}"
+      }
+    }
+  }
+}</code></pre>
+                    </div>
+                    
+                    <div>
+                        <h3 class="font-medium text-yellow-700 dark:text-yellow-400 mb-2">2. HTTP MCP Connection</h3>
+                        <p class="text-sm">For HTTP-based MCP connections, use:</p>
+                        <pre class="bg-gray-100 dark:bg-gray-800 p-3 rounded mt-2 text-sm"><code>POST http://localhost:${port}/mcp</code></pre>
+                    </div>
+                    
+                    <div>
+                        <h3 class="font-medium text-yellow-700 dark:text-yellow-400 mb-2">3. Usage Example</h3>
+                        <p class="text-sm">Use the tools to search Tokopedia products:</p>
+                        <ul class="list-disc list-inside text-sm mt-2 space-y-1">
+                            <li>Search for "laptop gaming" with price filters</li>
+                            <li>Get available filters for "smartphone"</li>
+                            <li>Filter by condition, rating, location, etc.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-8 text-center">
+                <div class="inline-flex items-center space-x-4">
+                    <span class="flex items-center">
+                        <div class="w-3 h-3 bg-green-500 rounded-full mr-2"></div>
+                        <span class="text-sm text-gray-600 dark:text-gray-400">Server Running</span>
+                    </span>
+                    <span class="text-gray-400 dark:text-gray-500">|</span>
+                    <span class="text-sm text-gray-600 dark:text-gray-400">Ready for MCP connections</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>`;
+
+    res.setHeader('Content-Type', 'text/html');
+    res.send(html);
+  });
 
   app.get('/mcp', async (_req: Request, res: Response) => {
     res.status(200).json({ status: 'success' });
