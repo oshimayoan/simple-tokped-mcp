@@ -607,11 +607,7 @@ async function main() {
                         <pre class="bg-gray-100 dark:bg-gray-800 p-3 rounded mt-2 text-sm overflow-x-auto"><code>{
   "mcpServers": {
     "tokopedia": {
-      "command": "node",
-      "args": ["path/to/build/index.js"],
-      "env": {
-        "PORT": "${port}"
-      }
+      "url": "http://localhost:${port}/mcp"
     }
   }
 }</code></pre>
@@ -627,9 +623,10 @@ async function main() {
                         <h3 class="font-medium text-yellow-700 dark:text-yellow-400 mb-2">3. Usage Example</h3>
                         <p class="text-sm">Use the tools to search Tokopedia products:</p>
                         <ul class="list-disc list-inside text-sm mt-2 space-y-1">
-                            <li>Search for "laptop gaming" with price filters</li>
-                            <li>Get available filters for "smartphone"</li>
-                            <li>Filter by condition, rating, location, etc.</li>
+                            <li>Search Tokopedia for "wireless earbuds".</li>
+                            <li>Show me the cheapest coffee grinder on Tokopedia.</li>
+                            <li>Get my recent Tokopedia purchases.</li>
+                            <li>Search Tokopedia for "iphone 13" that is located in sumatera selatan</li>
                         </ul>
                     </div>
                 </div>
