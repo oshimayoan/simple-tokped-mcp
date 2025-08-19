@@ -11,7 +11,8 @@ RUN bun install --frozen-lockfile
 COPY tsconfig.json ./
 COPY src ./src
 
-# Build the project using TypeScript compiler
+# Build the project using TypeScript compiler and copy templates
+# RUN bun run tsc && cp -r src/templates build/ && chmod 755 build/index.js
 RUN bun run build
 
 FROM oven/bun:1-alpine AS runner
@@ -29,5 +30,6 @@ USER bun
 # Expose the port
 EXPOSE $PORT
 
-# Run the MCP server using Bun runtime
-ENTRYPOINT ["bun", "run", "build/index.js"]
+# Run the executable MCP server
+# ENTRYPOINT ["./build/index.js"]
+ENTRYPOINT ["node", "build/index.js"]
