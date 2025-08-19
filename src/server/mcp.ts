@@ -176,7 +176,7 @@ export function createMcpServer(): McpServer {
         };
       }
 
-      if (resp?.errors?.length > 0) {
+      if (resp?.errors && resp.errors.length > 0) {
         return {
           content: [
             {
