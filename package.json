@@ -1,13 +1,13 @@
 {
   "name": "tokopedia",
-  "module": "index.ts",
+  "module": "src/index.ts",
   "type": "module",
   "private": true,
   "bin": {
-    "weather": "./build/index.js"
+    "tokopedia": "./build/index.js"
   },
   "scripts": {
-    "build": "tsc && chmod 755 build/index.js",
+    "build": "tsc && cp -r src/templates build/ && chmod 755 build/index.js",
     "serve": "node build/index.js"
   },
   "files": [

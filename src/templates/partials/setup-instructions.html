@@ -1,0 +1,33 @@
+<div class="mt-8 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-6">
+    <h2 class="text-2xl font-semibold text-yellow-800 dark:text-yellow-300 mb-4">Setup Instructions</h2>
+    <div class="space-y-4 text-gray-700 dark:text-gray-300">
+        <div>
+            <h3 class="font-medium text-yellow-700 dark:text-yellow-400 mb-2">1. Configure MCP Client</h3>
+            <p class="text-sm">Add this server to your MCP client configuration:</p>
+            <pre class="bg-gray-100 dark:bg-gray-800 p-3 rounded mt-2 text-sm overflow-x-auto"><code>{
+  "mcpServers": {
+    "tokopedia": {
+      "url": "http://localhost:{{PORT}}/mcp"
+    }
+  }
+}</code></pre>
+        </div>
+        
+        <div>
+            <h3 class="font-medium text-yellow-700 dark:text-yellow-400 mb-2">2. HTTP MCP Connection</h3>
+            <p class="text-sm">For HTTP-based MCP connections, use:</p>
+            <pre class="bg-gray-100 dark:bg-gray-800 p-3 rounded mt-2 text-sm"><code>POST http://localhost:{{PORT}}/mcp</code></pre>
+        </div>
+        
+        <div>
+            <h3 class="font-medium text-yellow-700 dark:text-yellow-400 mb-2">3. Usage Example</h3>
+            <p class="text-sm">Use the tools to search Tokopedia products:</p>
+            <ul class="list-disc list-inside text-sm mt-2 space-y-1">
+                <li>Search Tokopedia for "wireless earbuds".</li>
+                <li>Show me the cheapest coffee grinder on Tokopedia.</li>
+                <li>Get my recent Tokopedia purchases.</li>
+                <li>Search Tokopedia for "iphone 13" that is located in sumatera selatan</li>
+            </ul>
+        </div>
+    </div>
+</div>
